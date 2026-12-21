@@ -17,12 +17,9 @@ end
 function MOI.add_constraint(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOIChannel,)
     id = iszero(set.id) ? nothing : set.id
-    function c(x; kwargs...)
-        new_kwargs = merge(kwargs, Dict(:dim => set.dim, :id => id))
-        return concept(USUAL_CONSTRAINTS[:channel])(x; new_kwargs...)
-    end
+    c = _predicate(:channel; dim = set.dim, id = id)
     cidx = constraint!(optimizer, c, map(x -> x.value, vars.variables))
-    return CI{VOV, MOIChannel{typeof(set.dim), typeof(set.id)}}(cidx)
+    return CI{VOV, typeof(set)}(cidx)
 end
 
 function Base.copy(set::MOIChannel)

@@ -20,19 +20,10 @@ end
 
 function MOI.add_constraint(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOINoOverlap,)
-    function c(x; kwargs...)
-        d = if isempty(set.pair_vars)
-            Dict(:dim => set.dim, :bool => set.bool)
-        else
-            Dict{Symbol, Any}(
-                :dim => set.dim, :bool => set.bool, :pair_vars => set.pair_vars,)
-        end
-        new_kwargs = merge(kwargs, d)
-        return concept(USUAL_CONSTRAINTS[:no_overlap])(x; new_kwargs...)
-    end
+    pairs = isempty(set.pair_vars) ? ones(Int, length(vars.variables)) : set.pair_vars
+    c = _predicate(:no_overlap; dim = set.dim, bool = set.bool, pair_vars = pairs)
     cidx = constraint!(optimizer, c, map(x -> x.value, vars.variables))
-    return CI{
-        VOV, MOINoOverlap{typeof(set.dim), eltype(set.pair_vars), typeof(set.pair_vars)},}(cidx)
+    return CI{VOV, typeof(set)}(cidx)
 end
 
 function Base.copy(set::MOINoOverlap)

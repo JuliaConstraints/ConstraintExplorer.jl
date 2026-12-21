@@ -18,12 +18,9 @@ end
 
 function MOI.add_constraint(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOIMultivaluedDecisionDiagram,)
-    function c(x; kwargs...)
-        new_kwargs = merge(kwargs, Dict(:language => set.language))
-        return concept(USUAL_CONSTRAINTS[:mdd])(x; new_kwargs...)
-    end
+    c = _predicate(:mdd; language = set.language)
     cidx = constraint!(optimizer, c, map(x -> x.value, vars.variables))
-    return CI{VOV, MOIMultivaluedDecisionDiagram{typeof(set.language)}}(cidx)
+    return CI{VOV, typeof(set)}(cidx)
 end
 
 function Base.copy(set::MOIMultivaluedDecisionDiagram)

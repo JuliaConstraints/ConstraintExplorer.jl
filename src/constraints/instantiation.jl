@@ -22,12 +22,9 @@ end
 
 function MOI.add_constraint(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOIInstantiation,)
-    function c(x; kwargs...)
-        new_kwargs = merge(kwargs, Dict(:pair_vars => set.pair_vars))
-        return concept(USUAL_CONSTRAINTS[:instantiation])(x; new_kwargs...)
-    end
+    c = _predicate(:instantiation; pair_vars = set.pair_vars)
     cidx = constraint!(optimizer, c, map(x -> x.value, vars.variables))
-    return CI{VOV, MOIInstantiation{eltype(set.pair_vars), typeof(set.pair_vars)}}(cidx)
+    return CI{VOV, typeof(set)}(cidx)
 end
 
 function Base.copy(set::MOIInstantiation)

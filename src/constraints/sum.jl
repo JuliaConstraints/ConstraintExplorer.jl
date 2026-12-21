@@ -19,19 +19,13 @@ end
 
 function MOI.add_constraint(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOISum,)
-    function c(x; kwargs...)
-        d = if isempty(set.pair_vars)
-            Dict(:op => set.op, :val => set.val)
-        else
-            Dict(:op => set.op, :pair_vars => set.pair_vars, :val => set.val)
-        end
-        new_kwargs = merge(kwargs, d)
-        return concept(USUAL_CONSTRAINTS[:sum])(x; new_kwargs...)
+    c = if isempty(set.pair_vars)
+        _predicate(:sum; op = set.op, val = set.val)
+    else
+        _predicate(:sum; op = set.op, val = set.val, pair_vars = set.pair_vars)
     end
     cidx = constraint!(optimizer, c, map(x -> x.value, vars.variables))
-    return CI{VOV,
-        MOISum{
-            typeof(set.op), eltype(set.pair_vars), typeof(set.val), typeof(set.pair_vars),},}(cidx)
+    return CI{VOV, typeof(set)}(cidx)
 end
 
 function Base.copy(set::MOISum)

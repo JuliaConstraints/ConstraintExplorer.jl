@@ -1,11 +1,13 @@
+const ExtensionRows{T} = Union{Vector{Vector{T}}, NTuple{2, Vector{Vector{T}}}}
+
 struct MOIExtension{
-    T <: Number, V <: Union{Vector{Vector{T}}, Tuple{Vector{T}, Vector{T}}},} <:
+    T <: Number, V <: ExtensionRows{T},} <:
        MOI.AbstractVectorSet
     pair_vars::V
     dimension::Int
 
     function MOIExtension(pair_vars, dim = 0)
-        ET = eltype(first(typeof(pair_vars) <: Tuple ? first(pair_vars) : pair_vars))
+        ET = eltype(eltype(pair_vars isa Tuple ? first(pair_vars) : pair_vars))
         return new{ET, typeof(pair_vars)}(pair_vars, dim)
     end
 end
@@ -13,35 +15,34 @@ end
 function MOI.supports_constraint(::Optimizer,
         ::Type{VOV},
         ::Type{MOIExtension{T, V}},) where {
-        T <: Number, V <: Union{Vector{Vector{T}}, Tuple{Vector{T}, Vector{T}}},}
+        T <: Number, V <: ExtensionRows{T},}
     return true
 end
 
 function MOI.add_constraint(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOIExtension,)
-    pair_vars = set.pair_vars
-    function c(x; kwargs...)
-        new_kwargs = merge(kwargs, Dict(:pair_vars => set.pair_vars))
-        return concept(USUAL_CONSTRAINTS[:extension])(x; new_kwargs...)
-    end
+    c = _predicate(:extension; pair_vars = set.pair_vars)
     cidx = constraint!(optimizer, c, map(x -> x.value, vars.variables))
-    ET = eltype(first(typeof(pair_vars) <: Tuple ? first(pair_vars) : pair_vars))
-    return CI{VOV, MOIExtension{ET, typeof(pair_vars)}}(cidx)
+    return CI{VOV, typeof(set)}(cidx)
 end
 
 function Base.copy(set::MOIExtension)
-    return MOIExtension(copy(set.pair_vars), copy(set.dimension))
+    return MOIExtension(deepcopy(set.pair_vars), copy(set.dimension))
 end
 
-struct Extension{T <: Number, V <: Union{Vector{Vector{T}}, Tuple{Vector{T}, Vector{T}}}} <:
+struct Extension{T <: Number, V <: ExtensionRows{T}} <:
        JuMP.AbstractVectorSet
     pair_vars::V
 
     function Extension(pair_vars)
-        ET = eltype(first(typeof(pair_vars) <: Tuple ? first(pair_vars) : pair_vars))
+        ET = eltype(eltype(pair_vars isa Tuple ? first(pair_vars) : pair_vars))
         return new{ET, typeof(pair_vars)}(pair_vars)
     end
 end
+
+# A pair of rows denotes one supported row and one conflicting row.
+Extension(rows::Tuple{Vector{T}, Vector{T}}) where {T <: Number} =
+    Extension(([rows[1]], [rows[2]]))
 
 Extension(; pair_vars) = Extension(pair_vars)
 
@@ -59,7 +60,7 @@ struct MOISupports{T <: Number, V <: Vector{Vector{T}}} <: MOI.AbstractVectorSet
     dimension::Int
 
     function MOISupports(pair_vars, dim = 0)
-        ET = eltype(first(pair_vars))
+        ET = eltype(eltype(pair_vars))
         return new{ET, typeof(pair_vars)}(pair_vars, dim)
     end
 end
@@ -73,24 +74,20 @@ end
 
 function MOI.add_constraint(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOISupports,)
-    function c(x; kwargs...)
-        new_kwargs = merge(kwargs, Dict(:pair_vars => set.pair_vars))
-        return concept(USUAL_CONSTRAINTS[:supports])(x; new_kwargs...)
-    end
+    c = _predicate(:supports; pair_vars = set.pair_vars)
     cidx = constraint!(optimizer, c, map(x -> x.value, vars.variables))
-    ET = eltype(first(set.pair_vars))
-    return CI{VOV, MOISupports{ET, typeof(set.pair_vars)}}(cidx)
+    return CI{VOV, typeof(set)}(cidx)
 end
 
 function Base.copy(set::MOISupports)
-    return MOISupports(copy(set.pair_vars), copy(set.dimension))
+    return MOISupports(deepcopy(set.pair_vars), copy(set.dimension))
 end
 
 struct Supports{T <: Number, V <: Vector{Vector{T}}} <: JuMP.AbstractVectorSet
     pair_vars::V
 
     function Supports(; pair_vars)
-        ET = eltype(first(pair_vars))
+        ET = eltype(eltype(pair_vars))
         return new{ET, typeof(pair_vars)}(pair_vars)
     end
 end
@@ -105,7 +102,7 @@ struct MOIConflicts{T <: Number, V <: Vector{Vector{T}}} <:
     dimension::Int
 
     function MOIConflicts(pair_vars, dim = 0)
-        ET = eltype(first(pair_vars))
+        ET = eltype(eltype(pair_vars))
         return new{ET, typeof(pair_vars)}(pair_vars, dim)
     end
 end
@@ -119,24 +116,20 @@ end
 
 function MOI.add_constraint(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOIConflicts,)
-    function c(x; kwargs...)
-        new_kwargs = merge(kwargs, Dict(:pair_vars => set.pair_vars))
-        return concept(USUAL_CONSTRAINTS[:conflicts])(x; new_kwargs...)
-    end
+    c = _predicate(:conflicts; pair_vars = set.pair_vars)
     cidx = constraint!(optimizer, c, map(x -> x.value, vars.variables))
-    ET = eltype(first(set.pair_vars))
-    return CI{VOV, MOIConflicts{ET, typeof(set.pair_vars)}}(cidx)
+    return CI{VOV, typeof(set)}(cidx)
 end
 
 function Base.copy(set::MOIConflicts)
-    return MOIConflicts(copy(set.pair_vars), copy(set.dimension))
+    return MOIConflicts(deepcopy(set.pair_vars), copy(set.dimension))
 end
 
 struct Conflicts{T <: Number, V <: Vector{Vector{T}}} <: JuMP.AbstractVectorSet
     pair_vars::V
 
     function Conflicts(; pair_vars)
-        ET = eltype(first(pair_vars))
+        ET = eltype(eltype(pair_vars))
         return new{ET, typeof(pair_vars)}(pair_vars)
     end
 end
