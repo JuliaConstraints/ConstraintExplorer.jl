@@ -1,4 +1,5 @@
-constraint!(model::Optimizer, f, vars) = push!(model.explorer, (f, vars))
+# MOI stores variable indices as Int64 even on 32-bit Julia.
+constraint!(model::Optimizer, f, vars) = push!(model.explorer, (f, convert(Vector{Int}, vars)))
 
 # Resolve once when attaching a set. Capture concrete keyword types for repeated checks.
 function _predicate(name::Symbol; parameters...)
@@ -41,6 +42,7 @@ JuMP.moi_set(set::Intention, dim::Int) = MOIIntention(set.f, dim)
         moi_set = CE.JuMP.moi_set(set, length(x))
         idx = CE.MOI.add_constraint(model, vars, copy(moi_set))
         f, indices = model.explorer.concepts[idx.value]
+        @test indices isa Vector{Int}
         @test indices == eachindex(x)
         return f(x)
     end

@@ -40,6 +40,10 @@ jobs:
           - x64
           - x86
         exclude:
+          # Julia 1.14-rc1 has no 32-bit Windows binary.
+          - os: windows-latest
+            arch: x86
+            version: pre
           - os: macOS-latest
             arch: x86
     steps:
