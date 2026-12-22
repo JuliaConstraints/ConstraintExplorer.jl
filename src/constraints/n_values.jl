@@ -20,15 +20,9 @@ end
 function MOI.add_constraint(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOINValues,)
     vals = isempty(set.vals) ? nothing : set.vals
-    function c(x; kwargs...)
-        d = Dict(:op => set.op, :val => set.val)
-        isnothing(vals) && (d[:vals] = vals)
-        new_kwargs = merge(kwargs, d)
-        return concept(USUAL_CONSTRAINTS[:nvalues])(x; new_kwargs...)
-    end
+    c = _predicate(:nvalues; op = set.op, val = set.val, vals)
     cidx = constraint!(optimizer, c, map(x -> x.value, vars.variables))
-    return CI{VOV,
-        MOINValues{typeof(set.op), typeof(set.val), eltype(set.vals), typeof(set.vals)},}(cidx)
+    return CI{VOV, typeof(set)}(cidx)
 end
 
 function Base.copy(set::MOINValues)

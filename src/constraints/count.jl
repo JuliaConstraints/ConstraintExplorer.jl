@@ -17,23 +17,9 @@ end
 
 function MOI.add_constraint(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOICount,)
-    s = if set.op == ==
-        :exactly
-    elseif set.op == ≥
-        :at_least
-    elseif set.op == ≤
-        :at_most
-    else
-        :count
-    end
-    function c(x; kwargs...)
-        d = Dict(:vals => set.vals, :val => set.val)
-        s == :count && push!(d, :op => set.op)
-        new_kwargs = merge(kwargs, d)
-        return concept(USUAL_CONSTRAINTS[s])(x; new_kwargs...)
-    end
+    c = _predicate(:count; op = set.op, val = set.val, vals = set.vals)
     cidx = constraint!(optimizer, c, map(x -> x.value, vars.variables))
-    return CI{VOV, MOICount{typeof(set.op), typeof(set.val), eltype(set.vals)}}(cidx)
+    return CI{VOV, typeof(set)}(cidx)
 end
 
 function Base.copy(set::MOICount)

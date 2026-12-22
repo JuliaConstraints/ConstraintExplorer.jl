@@ -19,13 +19,9 @@ end
 
 function MOI.add_constraint(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOIAllEqual,)
-    function c(x; kwargs...)
-        new_kwargs = merge(
-            kwargs, Dict(:op => set.op, :pair_vars => set.pair_vars, :val => set.val),)
-        return concept(USUAL_CONSTRAINTS[:all_equal])(x; new_kwargs...)
-    end
+    c = _predicate(:all_equal; op = set.op, pair_vars = set.pair_vars, val = set.val)
     cidx = constraint!(optimizer, c, map(x -> x.value, vars.variables))
-    return CI{VOV, MOIAllEqual{typeof(set.op), eltype(set.pair_vars), typeof(set.val)}}(cidx)
+    return CI{VOV, typeof(set)}(cidx)
 end
 
 function Base.copy(set::MOIAllEqual)

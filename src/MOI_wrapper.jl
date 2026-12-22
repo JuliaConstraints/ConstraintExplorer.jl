@@ -1,5 +1,6 @@
 mutable struct Optimizer <: MOI.AbstractOptimizer
     explorer::Explorer
+    settings::ExploreSettings
 
     c_max::Int
     d_max::Int
@@ -9,26 +10,27 @@ mutable struct Optimizer <: MOI.AbstractOptimizer
 end
 
 function Optimizer(;
-        concepts = Vector{Function}(),
+        concepts = Tuple{Function,Vector{Int}}[],
         domains = Vector{AbstractDomain}(),
         objective = nothing,
-        settings = ExploreSettings(domains),
+        settings = isempty(domains) ? ExploreSettings(10^6, 1000, :flexible, 1000) : ExploreSettings(domains),
 )
-    explorer = Explorer(concepts, domains, objective; settings)
-    return Optimizer(explorer, 0, 0, Set{Int}(), Set{Int}())
+    explorer = Explorer(concepts, domains, objective; settings = deepcopy(settings))
+    return Optimizer(explorer, deepcopy(settings), length(concepts), length(domains), Set{Int}(), Set(eachindex(domains)))
 end
 
 MOI.get(::Optimizer, ::MOI.SolverName) = "Constraint Explorer"
+MOI.get(::Optimizer, ::MOI.ObjectiveSense) = MOI.FEASIBILITY_SENSE
+MOI.get(model::Optimizer, ::MOI.NumberOfVariables) = model.d_max
+MOI.get(model::Optimizer, ::MOI.ListOfVariableIndices) = VI.(1:model.d_max)
+Base.show(io::IO, model::Optimizer) = print(io, "ConstraintExplorer.Optimizer(", model.d_max, " variables, ", length(model.explorer.concepts), " predicates)")
 
 function MOI.empty!(model::Optimizer)
-    model.explorer.concepts = Dict{Int, Function}()
-    model.explorer.domains = Dict{Int, AbstractDomain}()
-    model.explorer.objective = nothing
-    model.explorer.state = ExplorerState{Real}()
+    model.explorer = Explorer()
     model.c_max = 0
     model.d_max = 0
-    model.int_vars = Set{Int}()
-    model.compare_vars = Set{Int}()
+    empty!(model.int_vars)
+    empty!(model.compare_vars)
     return nothing
 end
 
@@ -39,68 +41,70 @@ struct CompleteSearchLimit <: MOI.AbstractOptimizerAttribute end
 function MOI.set(model::Optimizer, ::CompleteSearchLimit, n::Integer)
     settings = ExploreSettings(
         n,
-        model.explorer.settings.max_samplings,
-        model.explorer.settings.search,
-        model.explorer.settings.solutions_limit,
+        model.settings.max_samplings,
+        model.settings.search,
+        model.settings.solutions_limit,
     )
-    model.explorer.settings = settings
+    model.settings = settings
     return nothing
 end
 
 function MOI.get(model::Optimizer, ::CompleteSearchLimit)
-    return model.explorer.settings.complete_search_limit
+    return model.settings.complete_search_limit
 end
 
 struct MaxSamplings <: MOI.AbstractOptimizerAttribute end
 
 function MOI.set(model::Optimizer, ::MaxSamplings, n::Integer)
     settings = ExploreSettings(
-        model.explorer.settings.complete_search_limit,
+        model.settings.complete_search_limit,
         n,
-        model.explorer.settings.search,
-        model.explorer.settings.solutions_limit,
+        model.settings.search,
+        model.settings.solutions_limit,
     )
-    model.explorer.settings = settings
+    model.settings = settings
     return nothing
 end
 
 function MOI.get(model::Optimizer, ::MaxSamplings)
-    return model.explorer.settings.max_samplings
+    return model.settings.max_samplings
 end
 
 struct Search <: MOI.AbstractOptimizerAttribute end
 
 function MOI.set(model::Optimizer, ::Search, s::Symbol)
     settings = ExploreSettings(
-        model.explorer.settings.complete_search_limit,
-        model.explorer.settings.max_samplings,
+        model.settings.complete_search_limit,
+        model.settings.max_samplings,
         s,
-        model.explorer.settings.solutions_limit,
+        model.settings.solutions_limit,
     )
-    model.explorer.settings = settings
+    model.settings = settings
     return nothing
 end
 
 function MOI.get(model::Optimizer, ::Search)
-    return model.explorer.settings.search
+    return model.settings.search
 end
 
 struct NumberOfSolutions <: MOI.AbstractOptimizerAttribute end
 
 function MOI.set(model::Optimizer, ::NumberOfSolutions, n::Integer)
     settings = ExploreSettings(
-        model.explorer.settings.complete_search_limit,
-        model.explorer.settings.max_samplings,
-        model.explorer.settings.search,
+        model.settings.complete_search_limit,
+        model.settings.max_samplings,
+        model.settings.search,
         n,
     )
-    model.explorer.settings = settings
+    model.settings = settings
     return nothing
 end
 
 function MOI.get(model::Optimizer, ::NumberOfSolutions)
-    return model.explorer.settings.solutions_limit
+    return model.settings.solutions_limit
 end
+
+MOI.supports(::Optimizer, ::Union{Search, MaxSamplings, CompleteSearchLimit, NumberOfSolutions}) = true
 
 MOI.supports_incremental_interface(::Optimizer) = true
 
@@ -108,21 +112,73 @@ function MOI.copy_to(dest::Optimizer, src::MOI.ModelLike)
     return MOI.Utilities.default_copy_to(dest, src)
 end
 
-MOI.optimize!(model::Optimizer) = explore!(model.explorer)
-
-function MOI.get(::Optimizer, ::MOI.SolverVersion)
-    deps = Pkg.dependencies()
-    _uuid = Base.UUID("5800fd60-8556-4464-8d61-84ebf7a0bedb")
-    return "v" * string(deps[_uuid].version)
+# JuMP copies variables after constructing the optimizer. Select the storage
+# layout only once the domain count and the requested search mode are known.
+function _prepare!(model::Optimizer; checking=false)
+    e = model.explorer
+    domains = [e.domains[i] for i in 1:model.d_max]
+    settings = deepcopy(model.settings)
+    mode = settings.search
+    mode in (:flexible, :partial, :complete) || throw(ArgumentError("Unknown exploration mode"))
+    count = 1
+    for (i, d) in enumerate(domains)
+        i in model.compare_vars || throw(ArgumentError("Variable $i has no domain"))
+        if d isa ContinuousDomain && !all(isbounded, get_domain(d))
+            throw(ArgumentError("Variable $i needs finite bounds"))
+        end
+        if d isa DiscreteDomain
+            count = Int(min(widemul(count, length(d)), typemax(Int)))
+        else
+            mode === :complete && !checking && throw(ArgumentError("Complete search requires discrete domains"))
+            mode = :partial
+        end
+    end
+    settings.search = checking ? :complete : mode === :flexible ?
+        (count <= settings.complete_search_limit ? :complete : :partial) : mode
+    state = explorer_state(domains, Val(settings.search))
+    model.explorer = Explorer(e.concepts, e.domains, e.objective, settings, state)
+    return model.explorer
 end
 
-solutions(model) = model.moi_backend.optimizer.model.explorer.state.solutions
+function MOI.optimize!(model::Optimizer)
+    explorer = _prepare!(model)
+    any(isempty, values(explorer.domains)) || explore!(explorer)
+    return nothing
+end
 
-non_solutions(model) = model.moi_backend.optimizer.model.explorer.state.non_solutions
 
+function MOI.get(::Optimizer, ::MOI.SolverVersion)
+    return "v" * string(Base.pkgversion(ConstraintExplorer))
+end
+
+_optimizer(model::Optimizer) = model
+function _optimizer(model::JuMP.GenericModel)
+    backend = JuMP.backend(model)
+    if backend isa MOIU.CachingOptimizer && MOIU.state(backend) == MOIU.EMPTY_OPTIMIZER
+        MOIU.attach_optimizer(backend)
+    end
+    return JuMP.unsafe_backend(model)::Optimizer
+end
+
+"""Return the feasible configurations from the last exploration or check."""
+solutions(model) = _optimizer(model).explorer.state.solutions
+
+"""Return the infeasible configurations from the last exploration or check."""
+non_solutions(model) = _optimizer(model).explorer.state.non_solutions
+
+"""Return the pair of feasible and infeasible configurations, in variable order."""
 configurations(model) = solutions(model), non_solutions(model)
 
+"""Classify supplied configurations using the current model, replacing earlier results."""
 function check!(model, configurations)
-    checker = model.moi_backend.optimizer.model.explorer
-    return _check!(checker, configurations)
+    checker = _prepare!(_optimizer(model); checking=true)
+    for x in configurations
+        length(x) == length(checker.domains) || throw(DimensionMismatch("Wrong configuration length"))
+        if all(i -> x[i] in checker.domains[i], eachindex(x))
+            _check!(checker, (Tuple(x),))
+        else
+            push!(checker.state.non_solutions, Tuple(x))
+        end
+    end
+    return nothing
 end

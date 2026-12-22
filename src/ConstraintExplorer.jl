@@ -2,14 +2,13 @@ module ConstraintExplorer
 
 #SECTION - Imports
 import ConstraintCommons
-import ConstraintDomains: AbstractDomain, RangeDomain
+import ConstraintDomains: AbstractDomain, RangeDomain, DiscreteDomain
 import ConstraintDomains: intersect_domains, domain
-import ConstraintDomains: Explorer, ExploreSettings, ExplorerState, explore!, _check!
+import ConstraintDomains: Explorer, ExploreSettings, explorer_state, explore!, _check!
 import Constraints: concept, USUAL_CONSTRAINTS
 import JuMP
 import MathOptInterface as MOI
-import Intervals: Interval, Closed, Open
-import Pkg
+import Intervals: Interval, isbounded
 
 import TestItems: @testitem
 
@@ -102,7 +101,7 @@ include("constraints/sum.jl")
     @test MOI.get(explorer, MOI.SolverName()) == "Constraint Explorer"
 
     X, X̅ = configurations(explorer)
-    @info "All Different" X X̅
+    @test length(X) + length(X̅) == 4^4
 
     x = first(X)
 
