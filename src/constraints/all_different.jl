@@ -13,12 +13,9 @@ end
 function MOI.add_constraint(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOIAllDifferent,)
     vals = isempty(set.vals) ? nothing : set.vals
-    function c(x; kwargs...)
-        new_kwargs = merge(kwargs, Dict(:vals => vals))
-        return concept(USUAL_CONSTRAINTS[:all_different])(x; new_kwargs...)
-    end
+    c = _predicate(:all_different; vals = vals)
     cidx = constraint!(optimizer, c, map(x -> x.value, vars.variables))
-    return CI{VOV, MOIAllDifferent{eltype(set.vals)}}(cidx)
+    return CI{VOV, typeof(set)}(cidx)
 end
 
 Base.copy(set::MOIAllDifferent) = MOIAllDifferent(copy(set.vals), copy(set.dimension))

@@ -17,12 +17,9 @@ end
 
 function MOI.add_constraint(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOIMinimum,)
-    function c(x; kwargs...)
-        new_kwargs = merge(kwargs, Dict(:op => set.op, :val => set.val))
-        return concept(USUAL_CONSTRAINTS[:minimum])(x; new_kwargs...)
-    end
+    c = _predicate(:minimum; op = set.op, val = set.val)
     cidx = constraint!(optimizer, c, map(x -> x.value, vars.variables))
-    return CI{VOV, MOIMinimum{typeof(set.op), typeof(set.val)}}(cidx)
+    return CI{VOV, typeof(set)}(cidx)
 end
 
 function Base.copy(set::MOIMinimum)

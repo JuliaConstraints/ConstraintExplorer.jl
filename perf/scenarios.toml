@@ -1,0 +1,46 @@
+schema_version = "perfchecker-scenario-catalog/1"
+root = "."
+
+[[scenarios]]
+id = "classify-2"
+source = "explore.jl"
+factory = "Exploration.make_case"
+requirements = ["ConstraintExplorer", "MathOptInterface"]
+repeatable = true
+collectors = ["benchmark", "chairmark", "profile_alloc"]
+[scenarios.parameters]
+size = 2
+operation = "classify"
+
+[[scenarios]]
+id = "classify-4"
+source = "explore.jl"
+factory = "Exploration.make_case"
+requirements = ["ConstraintExplorer", "MathOptInterface"]
+repeatable = true
+collectors = ["benchmark", "chairmark", "profile_alloc"]
+[scenarios.parameters]
+size = 4
+operation = "classify"
+
+[[scenarios]]
+id = "enumerate-2"
+source = "explore.jl"
+factory = "Exploration.make_case"
+requirements = ["ConstraintExplorer", "MathOptInterface"]
+repeatable = true
+collectors = ["benchmark", "chairmark", "profile_alloc"]
+[scenarios.parameters]
+size = 2
+operation = "enumerate"
+
+[[scenarios]]
+id = "enumerate-4"
+source = "explore.jl"
+factory = "Exploration.make_case"
+requirements = ["ConstraintExplorer", "MathOptInterface"]
+repeatable = true
+collectors = ["benchmark", "chairmark", "profile_alloc"]
+[scenarios.parameters]
+size = 4
+operation = "enumerate"

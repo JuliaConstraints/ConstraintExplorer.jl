@@ -14,12 +14,9 @@ end
 
 function MOI.add_constraint(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOICardinality,)
-    function c(x; kwargs...)
-        new_kwargs = merge(kwargs, Dict(:bool => set.bool, :vals => set.vals))
-        return concept(USUAL_CONSTRAINTS[:cardinality])(x; new_kwargs...)
-    end
+    c = _predicate(:cardinality; bool = set.bool, vals = set.vals)
     cidx = constraint!(optimizer, c, map(x -> x.value, vars.variables))
-    return CI{VOV, MOICardinality{eltype(set.vals), typeof(set.vals)}}(cidx)
+    return CI{VOV, typeof(set)}(cidx)
 end
 
 function Base.copy(set::MOICardinality)

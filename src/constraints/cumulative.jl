@@ -20,17 +20,10 @@ end
 
 function MOI.add_constraint(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOICumulative,)
-    function c(x; kwargs...)
-        d = Dict(:op => set.op, :val => set.val)
-        !isempty(set.pair_vars) && push!(d, :pair_vars => set.pair_vars)
-        new_kwargs = merge(kwargs, d)
-        return concept(USUAL_CONSTRAINTS[:cumulative])(x; new_kwargs...)
-    end
+    pairs = isempty(set.pair_vars) ? ones(Int, 2, length(vars.variables)) : set.pair_vars
+    c = _predicate(:cumulative; op = set.op, val = set.val, pair_vars = pairs)
     cidx = constraint!(optimizer, c, map(x -> x.value, vars.variables))
-    return CI{VOV,
-        MOICumulative{
-            typeof(set.op), eltype(set.pair_vars), typeof(set.val), typeof(set.pair_vars),},
-    }(cidx)
+    return CI{VOV, typeof(set)}(cidx)
 end
 
 function Base.copy(set::MOICumulative)

@@ -19,18 +19,13 @@ end
 
 function MOI.add_constraint(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOIOrdered,)
-    function c(x; kwargs...)
-        d = if isempty(set.pair_vars)
-            Dict(:op => set.op)
-        else
-            Dict(:op => set.op, :pair_vars => set.pair_vars)
-        end
-        new_kwargs = merge(kwargs, d)
-        return concept(USUAL_CONSTRAINTS[:ordered])(x; new_kwargs...)
+    c = if isempty(set.pair_vars)
+        _predicate(:ordered; op = set.op)
+    else
+        _predicate(:ordered; op = set.op, pair_vars = set.pair_vars)
     end
     cidx = constraint!(optimizer, c, map(x -> x.value, vars.variables))
-    return CI{
-        VOV, MOIOrdered{typeof(set.op), eltype(set.pair_vars), typeof(set.pair_vars)},}(cidx)
+    return CI{VOV, typeof(set)}(cidx)
 end
 
 function Base.copy(set::MOIOrdered)

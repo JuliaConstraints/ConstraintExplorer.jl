@@ -17,12 +17,9 @@ end
 function MOI.add_constraint(
         optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOICircuit,)
     val = iszero(set.val) ? length(vars.variables) : set.val
-    function c(x; kwargs...)
-        new_kwargs = merge(kwargs, Dict(:op => set.op, :val => val))
-        return concept(USUAL_CONSTRAINTS[:circuit])(x; new_kwargs...)
-    end
+    c = _predicate(:circuit; op = set.op, val = val)
     cidx = constraint!(optimizer, c, map(x -> x.value, vars.variables))
-    return CI{VOV, MOICircuit{typeof(set.op), typeof(set.val)}}(cidx)
+    return CI{VOV, typeof(set)}(cidx)
 end
 
 function Base.copy(set::MOICircuit)

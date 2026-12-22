@@ -13,12 +13,10 @@ function MOI.supports_constraint(::Optimizer,
 end
 
 function MOI.add_constraint(
-        optimizer::Optimizer, vars::MOI.VectorOfVariables, ::MOIDistDifferent,)
-    function c(x; kwargs...)
-        return concept(USUAL_CONSTRAINTS[:dist_different])(x)
-    end
+        optimizer::Optimizer, vars::MOI.VectorOfVariables, set::MOIDistDifferent,)
+    c = concept(USUAL_CONSTRAINTS[:dist_different])
     cidx = constraint!(optimizer, c, map(x -> x.value, vars.variables))
-    return CI{VOV, MOIDistDifferent}(cidx)
+    return CI{VOV, typeof(set)}(cidx)
 end
 
 function Base.copy(set::MOIDistDifferent)
